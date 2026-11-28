@@ -1,0 +1,41 @@
+name: Build macOS DMG
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-dmg:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-about and cargo-bundle
+        run: |
+          cargo install cargo-about --version 0.8.2 --locked
+          cargo install cargo-bundle --locked
+
+      - name: Build Zenith DMG
+        env:
+          TERM: xterm
+        run: ./script/bundle-mac
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zenith-aarch64-dmg
+          path: target/aarch64-apple-darwin/release/Zenith-*.dmg
+
+      - name: Attach DMG to Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: target/aarch64-apple-darwin/release/Zenith-*.dmg
