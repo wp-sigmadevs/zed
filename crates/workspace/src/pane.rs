@@ -4648,8 +4648,102 @@ impl Render for Pane {
                                         }
                                     },
                                 ));
-                            if has_worktrees || !self.should_display_welcome_page {
+                            if !self.should_display_welcome_page {
                                 placeholder
+                            } else if has_worktrees {
+                                mod zenith_search_actions {
+                                    gpui::actions!(zenith_search, [Toggle, GoToFile, RecentFiles]);
+                                }
+                                let shortcut_for = |action: &dyn Action, fallback: &'static str| {
+                                    window
+                                        .highest_precedence_binding_for_action(action)
+                                        .map(|_| window.keystroke_text_for(action, cx))
+                                        .unwrap_or_else(|| fallback.to_string())
+                                };
+                                let rows: [(&'static str, String, Box<dyn Action>); 4] = [
+                                    (
+                                        "Search Everywhere",
+                                        shortcut_for(
+                                            &zenith_search_actions::Toggle,
+                                            if cfg!(target_os = "macos") {
+                                                "Double ⇧"
+                                            } else {
+                                                "Double Shift"
+                                            },
+                                        ),
+                                        Box::new(zenith_search_actions::Toggle),
+                                    ),
+                                    (
+                                        "Go to File",
+                                        shortcut_for(
+                                            &zenith_search_actions::GoToFile,
+                                            if cfg!(target_os = "macos") {
+                                                "⇧⌘O"
+                                            } else {
+                                                "Ctrl+Shift+N"
+                                            },
+                                        ),
+                                        Box::new(zenith_search_actions::GoToFile),
+                                    ),
+                                    (
+                                        "Recent Files",
+                                        shortcut_for(
+                                            &zenith_search_actions::RecentFiles,
+                                            if cfg!(target_os = "macos") {
+                                                "⌘E"
+                                            } else {
+                                                "Ctrl+E"
+                                            },
+                                        ),
+                                        Box::new(zenith_search_actions::RecentFiles),
+                                    ),
+                                    (
+                                        "Open Project",
+                                        shortcut_for(
+                                            &crate::Open::default(),
+                                            if cfg!(target_os = "macos") {
+                                                "⌘O"
+                                            } else {
+                                                "Ctrl+O"
+                                            },
+                                        ),
+                                        Box::new(crate::Open::default()),
+                                    ),
+                                ];
+                                placeholder.items_center().child(
+                                    v_flex().w(rems(19.)).gap_1().children(
+                                        rows.into_iter().enumerate().map(
+                                            |(ix, (label, shortcut, action))| {
+                                                h_flex()
+                                                    .id(("empty-pane-hint", ix))
+                                                    .w_full()
+                                                    .justify_between()
+                                                    .px_2p5()
+                                                    .py_1()
+                                                    .rounded_sm()
+                                                    .cursor_pointer()
+                                                    .hover(|style| {
+                                                        style.bg(cx
+                                                            .theme()
+                                                            .colors()
+                                                            .ghost_element_hover)
+                                                    })
+                                                    .on_click(move |_, window, cx| {
+                                                        window.dispatch_action(
+                                                            action.boxed_clone(),
+                                                            cx,
+                                                        );
+                                                    })
+                                                    .child(Label::new(label).color(Color::Muted))
+                                                    .child(
+                                                        Label::new(shortcut)
+                                                            .size(LabelSize::Small)
+                                                            .color(Color::Muted),
+                                                    )
+                                            },
+                                        ),
+                                    ),
+                                )
                             } else {
                                 if self.welcome_page.is_none() {
                                     let workspace = self.workspace.clone();

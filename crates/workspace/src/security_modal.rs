@@ -20,7 +20,7 @@ use remote::RemoteConnectionIdentity;
 use smallvec::SmallVec;
 use theme::ActiveTheme;
 use ui::{
-    AlertModal, Checkbox, FluentBuilder, KeyBinding, ListBulletItem, ToggleState, WithScrollbar,
+    AlertModal, Checkbox, FluentBuilder, KeyBinding, TintColor, ToggleState, WithScrollbar,
     prelude::*,
 };
 use ui_input::InputField;
@@ -100,9 +100,9 @@ impl Render for SecurityModal {
 
         let restricted_count = self.restricted_paths.len();
         let header_label: SharedString = if restricted_count == 1 {
-            "Unrecognized Project".into()
+            "Trust and Open Project?".into()
         } else {
-            format!("Unrecognized Projects ({})", restricted_count).into()
+            format!("Trust and Open Projects ({})?", restricted_count).into()
         };
 
         let path_style = self.path_style(cx);
@@ -127,17 +127,21 @@ impl Render for SecurityModal {
             }))
             .header(
                 v_flex()
-                    .p_3()
-                    .gap_1()
-                    .rounded_t_md()
-                    .bg(cx.theme().colors().editor_background.opacity(0.5))
+                    .px_4()
+                    .pt_4()
+                    .pb_3()
+                    .gap_1p5()
                     .border_b_1()
                     .border_color(cx.theme().colors().border_variant)
                     .child(
                         h_flex()
                             .gap_2()
                             .child(Icon::new(IconName::Warning).color(Color::Warning))
-                            .child(Label::new(header_label)),
+                            .child(
+                                Label::new(header_label)
+                                    .size(LabelSize::Large)
+                                    .weight(gpui::FontWeight::SEMIBOLD),
+                            ),
                     )
                     .child(
                         div()
@@ -183,9 +187,12 @@ impl Render for SecurityModal {
             )
             .child(
                 v_flex()
-                    .gap_2()
+                    .px_4()
+                    .py_3()
+                    .gap_3()
                     .child(
                         v_flex()
+                            .gap_0p5()
                             .child(
                                 Label::new(
                                     "Untrusted projects are opened in Restricted Mode to protect your system.",
@@ -199,10 +206,16 @@ impl Render for SecurityModal {
                     )
                     .child(
                         v_flex()
+                            .gap_1()
                             .child(Label::new("Restricted Mode prevents:").color(Color::Muted))
-                            .child(ListBulletItem::new("Project settings from being applied"))
-                            .child(ListBulletItem::new("Language servers from running"))
-                            .child(ListBulletItem::new("MCP Server integrations from installing")),
+                            .child(
+                                v_flex()
+                                    .pl_2()
+                                    .gap_0p5()
+                                    .child(Label::new("•  Project settings from being applied"))
+                                    .child(Label::new("•  Language servers from running"))
+                                    .child(Label::new("•  MCP Server integrations from installing")),
+                            ),
                     )
                     .map(|this| {
                         let Some(trust_label) = trust_label else {
@@ -267,12 +280,14 @@ impl Render for SecurityModal {
             )
             .footer(
                 h_flex()
-                    .px_3()
-                    .pb_3()
-                    .gap_1()
+                    .px_4()
+                    .pb_4()
+                    .pt_2()
+                    .gap_2()
                     .justify_end()
                     .child(
                         Button::new("rm", "Stay in Restricted Mode")
+                            .style(ButtonStyle::Subtle)
                             .key_binding(
                                 KeyBinding::for_action(
                                     &ToggleWorktreeSecurity,
@@ -287,7 +302,7 @@ impl Render for SecurityModal {
                     )
                     .child(
                         Button::new("tc", "Trust and Continue")
-                            .style(ButtonStyle::Filled)
+                            .style(ButtonStyle::Tinted(TintColor::Accent))
                             .layer(ui::ElevationIndex::ModalSurface)
                             .key_binding(
                                 KeyBinding::for_action(&menu::Confirm, cx)
