@@ -10,7 +10,10 @@ use gpui::{
     PathPromptOptions, PromptButton, PromptLevel, Role, SharedString, Stateful, Subscription, Task,
     Toggled, UniformListScrollHandle, WeakEntity, Window, actions, uniform_list,
 };
-use ui::{Callout, Checkbox, IconButton, ListItem, Tooltip, prelude::*};
+use ui::{
+    Callout, Checkbox, ContextMenu, DropdownMenu, DropdownStyle, IconButton, ListItem, Tooltip,
+    prelude::*,
+};
 use util::ResultExt as _;
 use workspace::{ModalView, Toast, Workspace, notifications::NotificationId};
 
@@ -2143,40 +2146,50 @@ impl DeploymentDialog {
     fn render_form(
         &self,
         server: &ServerConfig,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let selected_type_label = match server.server_type {
+            ServerType::Ftps => "FTPS",
+            ServerType::Ftp => "FTP",
+            ServerType::Sftp => "SFTP",
+        };
+        let dialog_weak = cx.weak_entity();
         let types = h_flex()
             .gap_1()
+            .items_center()
             .child(
                 div()
                     .w(rems(7.))
                     .child(Label::new("Type").color(Color::Muted)),
             )
-            .children(
-                [
-                    (ServerType::Ftps, "FTPS"),
-                    (ServerType::Ftp, "FTP"),
-                    (ServerType::Sftp, "SFTP"),
-                ]
-                .into_iter()
-                .map(|(server_type, label)| {
-                    Self::pressed(
-                        move |this, window, cx| this.set_type(server_type, window, cx),
-                        |on_click| {
-                            Button::new(
-                                SharedString::from(format!("zenith-deploy-type-{label}")),
-                                label,
-                            )
-                            .style(ButtonStyle::Outlined)
-                            .selected_style(ButtonStyle::Tinted(ui::TintColor::Accent))
-                            .tab_index(0isize)
-                            .toggle_state(server.server_type == server_type)
-                            .on_click(on_click)
-                        },
-                        cx,
+            .child(
+                div().w(rems(12.)).child(
+                    DropdownMenu::new(
+                        "zenith-deploy-type",
+                        selected_type_label,
+                        ContextMenu::build(window, cx, move |mut menu, _window, _cx| {
+                            for (server_type, label) in [
+                                (ServerType::Ftps, "FTPS"),
+                                (ServerType::Ftp, "FTP"),
+                                (ServerType::Sftp, "SFTP"),
+                            ] {
+                                let dialog_weak = dialog_weak.clone();
+                                menu = menu.entry(label, None, move |window, cx| {
+                                    dialog_weak
+                                        .update(cx, |this, cx| {
+                                            this.set_type(server_type, window, cx)
+                                        })
+                                        .ok();
+                                });
+                            }
+                            menu
+                        }),
                     )
-                }),
+                    .style(DropdownStyle::Outlined)
+                    .full_width(true)
+                    .tab_index(0isize),
+                ),
             );
         let is_ftp = server.server_type != ServerType::Sftp;
         let project_only = server.project.is_some();
@@ -2254,36 +2267,82 @@ impl DeploymentDialog {
                         .child(Label::new(PORT_INVALID).color(Color::Error)),
                 )
             })
-            .child(Self::row("Username", Role::TextInput, None, &self.fields.username, window, cx))
-            .when(is_ftp, |form| {
-                form.child(Self::checkbox(
-                    "zenith-deploy-anonymous",
-                    "Anonymous login",
-                    server.anonymous,
-                    false,
-                    None,
-                    |this, _, cx| {
-                        this.update_selected(cx, |server| server.anonymous = !server.anonymous)
-                    },
-                    cx,
-                ))
-            })
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div().flex_1().min_w_0().child(Self::row(
+                            "Username",
+                            Role::TextInput,
+                            None,
+                            &self.fields.username,
+                            window,
+                            cx,
+                        )),
+                    )
+                    .when(is_ftp, |row| {
+                        row.child(Self::checkbox(
+                            "zenith-deploy-anonymous",
+                            "Login as anonymous",
+                            server.anonymous,
+                            false,
+                            None,
+                            |this, _, cx| {
+                                this.update_selected(cx, |server| {
+                                    server.anonymous = !server.anonymous
+                                })
+                            },
+                            cx,
+                        ))
+                    }),
+            )
             .when(is_ftp && !server.anonymous, |form| {
-                form.child(Self::row("Password", Role::PasswordInput, None, &self.fields.password, window, cx))
-                    .child(Self::checkbox(
-                        "zenith-deploy-save-password",
-                        "Save password in the Keychain",
-                        server.save_password,
-                        false,
-                        None,
-                        |this, _, cx| {
-                            this.update_selected(cx, |server| {
-                                server.save_password = !server.save_password
-                            })
+                form.child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div().flex_1().min_w_0().child(Self::row(
+                                "Password",
+                                Role::PasswordInput,
+                                None,
+                                &self.fields.password,
+                                window,
+                                cx,
+                            )),
+                        )
+                        .child(Self::checkbox(
+                            "zenith-deploy-save-password",
+                            "Save password",
+                            server.save_password,
+                            false,
+                            None,
+                            |this, _, cx| {
+                                this.update_selected(cx, |server| {
+                                    server.save_password = !server.save_password
+                                })
+                            },
+                            cx,
+                        )),
+                )
+            })
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(div().w(rems(7.)))
+                    .child(Self::pressed(
+                        |this, _, cx| this.test_connection(cx),
+                        |on_click| {
+                            Button::new("zenith-deploy-test", "Test Connection")
+                                .style(ButtonStyle::Outlined)
+                                .tab_index(0isize)
+                                .disabled(self.selected.is_none())
+                                .on_click(on_click)
                         },
                         cx,
-                    ))
-            })
+                    )),
+            )
             .when(removes_password, |form| {
                 form.child(div().debug_selector(|| PASSWORD_NOTE_ID.to_string()).child(
                     Callout::new()
@@ -2533,18 +2592,7 @@ impl DeploymentDialog {
             })
             .child(
                 h_flex()
-                    .justify_between()
-                    .child(Self::pressed(
-                        |this, _, cx| this.test_connection(cx),
-                        |on_click| {
-                            Button::new("zenith-deploy-test", "Test Connection")
-                                .style(ButtonStyle::Outlined)
-                                .tab_index(0isize)
-                                .disabled(self.selected.is_none())
-                                .on_click(on_click)
-                        },
-                        cx,
-                    ))
+                    .justify_end()
                     .child(
                         h_flex()
                             .gap_1p5()

@@ -1,6 +1,6 @@
 use crate::{
     ButtonCommon, ButtonStyle, IconButtonShape, KeyBinding, List, ListItem, ListItemSpacing,
-    ListSeparator, ListSubHeader, Tooltip,
+    ListSubHeader, Tooltip,
     prelude::*,
     utils::{RetainedFocusExt as _, WithRemSize},
 };
@@ -1578,7 +1578,12 @@ impl ContextMenu {
         // focus, so we mark the selected item unconditionally here.
         let is_active_descendant = |selectable: bool| selectable && Some(ix) == self.selected_index;
         match item {
-            ContextMenuItem::Separator => ListSeparator.into_any_element(),
+            ContextMenuItem::Separator => div()
+                .h_px()
+                .w_full()
+                .my(DynamicSpacing::Base06.rems(cx))
+                .bg(cx.theme().colors().border)
+                .into_any_element(),
             ContextMenuItem::EmbeddedView(view) => view.clone().into_any_element(),
             ContextMenuItem::Header(header) => ListSubHeader::new(header.clone())
                 .inset(true)
@@ -2038,8 +2043,9 @@ impl ContextMenu {
                     )
                 })
                 .into_any_element()
-        } else if let Some((icon_name, effective_color)) =
-            icon.map(|icon_name| (icon_name, icon_color)).or_else(|| {
+        } else if let Some((icon_name, effective_color, effective_pos)) = icon
+            .map(|icon_name| (icon_name, icon_color, *icon_position))
+            .or_else(|| {
                 (toggle.is_none())
                     .then(|| Self::zenith_default_icon(label.as_ref()))
                     .flatten()
@@ -2051,19 +2057,36 @@ impl ContextMenu {
                             } else {
                                 default_color
                             },
+                            IconPosition::Start,
                         )
                     })
             })
         {
+            let reserve_start = self.has_leading_icon()
+                && toggle.is_none()
+                && effective_pos == IconPosition::End;
             h_flex()
                 .gap_1p5()
                 .when(
-                    *icon_position == IconPosition::Start && toggle.is_none(),
-                    |flex| flex.child(Icon::new(icon_name).size(*icon_size).color(effective_color)),
+                    effective_pos == IconPosition::Start && toggle.is_none(),
+                    |flex| {
+                        flex.child(
+                            Icon::new(icon_name)
+                                .size(*icon_size)
+                                .color(effective_color),
+                        )
+                    },
                 )
+                .when(reserve_start, |flex| {
+                    flex.child(div().w(IconSize::Small.rems()).flex_none())
+                })
                 .child(Label::new(label.clone()).color(label_color).truncate())
-                .when(*icon_position == IconPosition::End, |flex| {
-                    flex.child(Icon::new(icon_name).size(*icon_size).color(effective_color))
+                .when(effective_pos == IconPosition::End, |flex| {
+                    flex.child(
+                        Icon::new(icon_name)
+                            .size(*icon_size)
+                            .color(effective_color),
+                    )
                 })
                 .into_any_element()
         } else if self.has_leading_icon() && toggle.is_none() {
