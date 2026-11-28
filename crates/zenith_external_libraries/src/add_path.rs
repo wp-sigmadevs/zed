@@ -1,10 +1,11 @@
 //! "Add Library Path…": pick folders, mark them as libraries (read-only banner, local settings
 //! and tasks inside never loaded) and open them in the project.
 
+use fs::Fs;
 use gpui::{App, Context, Entity, PathPromptOptions, TaskExt as _, Window, actions};
 use project::Project;
 use settings::update_settings_file;
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 use workspace::Workspace;
 
 actions!(
@@ -77,4 +78,41 @@ pub fn open_as_libraries(paths: &[PathBuf], project: &Entity<Project>, cx: &mut 
             })
             .detach_and_log_err(cx);
     }
+}
+
+/// Unmarks `paths` as session library roots and removes their worktrees from `project`.
+/// The caller updates the settings file.
+pub fn remove_libraries(paths: &[PathBuf], project: &Entity<Project>, cx: &mut App) {
+    for path in paths {
+        zenith_local_settings_trust::remove_library_root(path.as_path(), cx);
+    }
+    for path in paths {
+        let worktree_id = project
+            .read(cx)
+            .find_worktree(path, cx)
+            .filter(|(_, relative)| relative.is_empty())
+            .map(|(worktree, _)| worktree.read(cx).id());
+        if let Some(worktree_id) = worktree_id {
+            project.update(cx, |project, cx| {
+                project.remove_worktree(worktree_id, cx);
+            });
+        }
+    }
+}
+
+/// Removes `abs` from `zenith.external_libraries.paths`, unmarks it as a library root, and
+/// removes its worktree from `project`.
+pub fn remove_library_path(fs: Arc<dyn Fs>, abs: PathBuf, project: &Entity<Project>, cx: &mut App) {
+    let target = abs.to_string_lossy().into_owned();
+    update_settings_file(fs, cx, move |content, _| {
+        if let Some(list) = content
+            .zenith
+            .as_mut()
+            .and_then(|zenith| zenith.external_libraries.as_mut())
+            .and_then(|libraries| libraries.paths.as_mut())
+        {
+            list.retain(|path| path != &target);
+        }
+    });
+    remove_libraries(std::slice::from_ref(&abs), project, cx);
 }

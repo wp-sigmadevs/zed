@@ -41,8 +41,13 @@ deploy = ["dep:zenith_deploy"]
 menus = ["dep:zenith_menus"]
 
 [dependencies]
+editor.workspace = true
 gpui.workspace = true
+language.workspace = true
 onboarding.workspace = true
+settings.workspace = true
+theme.workspace = true
+util.workspace = true
 workspace.workspace = true
 project_panel.workspace = true
 zenith_agent_review = { workspace = true, optional = true }

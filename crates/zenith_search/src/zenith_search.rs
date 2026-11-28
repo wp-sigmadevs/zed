@@ -308,6 +308,11 @@ fn tool_windows(workspace: &Workspace, window: &Window, cx: &App) -> Vec<ToolWin
     .flat_map(|dock| dock.read(cx).zenith_panels().cloned().collect::<Vec<_>>())
     .filter(|panel| panel.enabled(cx))
     .filter_map(|panel| {
+        let toggle = panel.toggle_action(window, cx);
+        let shortcut = window
+            .highest_precedence_binding_for_action(&*toggle)
+            .map(|_| window.keystroke_text_for(&*toggle, cx))
+            .unwrap_or_default();
         Some(ToolWindow {
             name: panel
                 .icon_tooltip(window, cx)?
@@ -315,8 +320,8 @@ fn tool_windows(workspace: &Workspace, window: &Window, cx: &App) -> Vec<ToolWin
                 .to_string()
                 .into(),
             icon: panel.icon(window, cx)?,
-            shortcut: window.keystroke_text_for(&*panel.toggle_action(window, cx), cx),
-            toggle: panel.toggle_action(window, cx),
+            shortcut,
+            toggle,
         })
     })
     .collect()
@@ -731,8 +736,12 @@ impl SearchEverywhere {
                                     .size(IconSize::Small)
                                     .color(tool_window_color(&tool_window.name)),
                             )
-                            .child(Label::new(tool_window.name.clone()))
-                            .end_slot(Label::new(tool_window.shortcut.clone()).color(Color::Muted))
+                            .child(Label::new(tool_window.name.clone()).truncate())
+                            .when(!tool_window.shortcut.is_empty(), |item| {
+                                item.end_slot(
+                                    Label::new(tool_window.shortcut.clone()).color(Color::Muted),
+                                )
+                            })
                             .on_click(cx.listener(move |_, _, window, cx| {
                                 cx.emit(DismissEvent);
                                 window.dispatch_action(toggle.boxed_clone(), cx);

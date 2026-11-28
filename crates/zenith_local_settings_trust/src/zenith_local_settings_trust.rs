@@ -69,6 +69,13 @@ pub fn add_library_root(abs: Arc<Path>, cx: &mut App) {
     cx.default_global::<SessionLibraryRoots>().0.insert(abs);
 }
 
+/// Unmarks `abs` as a session library root.
+pub fn remove_library_root(abs: &Path, cx: &mut App) {
+    if cx.has_global::<SessionLibraryRoots>() {
+        cx.global_mut::<SessionLibraryRoots>().0.remove(abs);
+    }
+}
+
 /// Drops the changes whose settings files must not be loaded: everything in a worktree that is a
 /// library root, entries under a library root nested in the worktree, and entries under a library
 /// folder. Decided up front so the iterator does not borrow `cx`.

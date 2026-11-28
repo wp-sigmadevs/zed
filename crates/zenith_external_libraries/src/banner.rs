@@ -127,7 +127,13 @@ mod tests {
 
     fn path_in(project: &Entity<Project>, root: usize, rel: &str, cx: &App) -> ProjectPath {
         ProjectPath {
-            worktree_id: project.read(cx).worktrees(cx).nth(root).unwrap().read(cx).id(),
+            worktree_id: project
+                .read(cx)
+                .worktrees(cx)
+                .nth(root)
+                .unwrap()
+                .read(cx)
+                .id(),
             path: rel_path(rel).into(),
         }
     }
@@ -156,7 +162,9 @@ mod tests {
             .unwrap();
         let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
         let banner = pane
-            .read_with(cx, |pane, cx| pane.toolbar().read(cx).item_of_type::<LibraryFileBanner>())
+            .read_with(cx, |pane, cx| {
+                pane.toolbar().read(cx).item_of_type::<LibraryFileBanner>()
+            })
             .expect("init() adds the banner to every pane's toolbar");
         // The toolbar applies exactly this return value as the item's location.
         let location = |cx: &mut TestAppContext| {

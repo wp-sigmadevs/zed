@@ -16,7 +16,7 @@ use std::{
 
 use anyhow::{Result, ensure};
 use collections::HashMap;
-use editor::{Addon, Editor};
+use editor::{Addon, Editor, EditorEvent};
 use file_icons::FileIcons;
 use fs::{CreateOptions, Fs, RemoveOptions, RenameOptions};
 use futures::StreamExt as _;
@@ -152,6 +152,48 @@ pub fn store_dir(cx: &App) -> PathBuf {
 /// Marks an editor showing a scratch file, so `ctrl-r` (context `zenith_scratch`) runs it.
 struct ScratchEditor;
 
+fn autosave_scratch_editor(editor: &mut Editor, cx: &mut Context<Editor>) {
+    let Some(project) = editor.project().cloned() else {
+        return;
+    };
+    let Some(buffer) = editor.buffer().read(cx).as_singleton() else {
+        return;
+    };
+    let mut pending_save = Task::ready(());
+    cx.subscribe_self(move |_, event: &EditorEvent, cx| match event {
+        EditorEvent::BufferEdited => {
+            let project = project.clone();
+            let buffer = buffer.clone();
+            let task = cx.spawn(async move |_, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(500))
+                    .await;
+                let task = cx.update(|cx| {
+                    if buffer.read(cx).is_dirty() {
+                        Some(project.update(cx, |project, cx| project.save_buffer(buffer, cx)))
+                    } else {
+                        None
+                    }
+                });
+                if let Some(task) = task {
+                    task.await.log_err();
+                }
+            });
+            drop(std::mem::replace(&mut pending_save, task));
+        }
+        EditorEvent::Blurred => {
+            drop(std::mem::replace(&mut pending_save, Task::ready(())));
+            if buffer.read(cx).is_dirty() {
+                project
+                    .update(cx, |project, cx| project.save_buffer(buffer.clone(), cx))
+                    .detach_and_log_err(cx);
+            }
+        }
+        _ => {}
+    })
+    .detach();
+}
+
 impl Addon for ScratchEditor {
     fn extend_key_context(&self, key_context: &mut KeyContext, _: &App) {
         key_context.add("zenith_scratch");
@@ -180,6 +222,7 @@ pub fn init(cx: &mut App) {
         }
         if editor_file_path(editor, cx).is_some_and(|path| is_scratch(&path, cx)) {
             editor.register_addon(ScratchEditor);
+            autosave_scratch_editor(editor, cx);
         }
     })
     .detach();

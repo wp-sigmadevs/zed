@@ -18,7 +18,7 @@ use std::{
 use ui::{ContextMenu, DropdownMenu, IconPosition, ListItem, Tooltip, prelude::*};
 use util::ResultExt as _;
 use workspace::{ModalView, Workspace};
-use zenith_external_libraries::{ConfigurePhpIncludePaths, open_as_libraries};
+use zenith_external_libraries::{ConfigurePhpIncludePaths, open_as_libraries, remove_libraries};
 
 gpui::actions!(
     zenith_php_tools,
@@ -441,6 +441,7 @@ impl PhpModal {
             let written =
                 (interpreter.is_some() || !removed.is_empty() || !added.is_empty()).then(|| {
                     let added = added.clone();
+                    let removed = removed.clone();
                     cx.update(|cx| {
                         update_settings_file_with_completion(fs, cx, move |content, _| {
                             let zenith = content.zenith.get_or_insert_default();
@@ -501,7 +502,9 @@ impl PhpModal {
             }
             cx.update(|cx| {
                 let added: Vec<PathBuf> = added.into_iter().map(PathBuf::from).collect();
+                let removed: Vec<PathBuf> = removed.into_iter().map(PathBuf::from).collect();
                 open_as_libraries(&added, &project, cx);
+                remove_libraries(&removed, &project, cx);
                 if level_root.is_some() {
                     // ponytail: a level and an include change together restart PHPantom twice
                     // (here and in `phpantom::sync`, which sees the settings file change);

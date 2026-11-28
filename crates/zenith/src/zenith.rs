@@ -1,4 +1,5 @@
 mod brand;
+mod env_highlight;
 pub use brand::rebrand_text;
 
 use gpui::App;
@@ -25,6 +26,7 @@ pub fn show_splash(cx: &mut App) {
 /// Must run after `onboarding::init` so Zenith's global action listeners
 /// take precedence over upstream ones.
 pub fn init(cx: &mut App) {
+    env_highlight::init(cx);
     zenith_title_bar::init(cx);
     #[cfg(feature = "welcome")]
     zenith_welcome::init(cx);

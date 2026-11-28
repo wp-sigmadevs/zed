@@ -22999,9 +22999,14 @@ dependencies = [
 name = "zenith"
 version = "0.1.0"
 dependencies = [
+ "editor",
  "gpui",
+ "language",
  "onboarding",
  "project_panel",
+ "settings",
+ "theme",
+ "util",
  "workspace",
  "zenith_agent_review",
  "zenith_deploy",

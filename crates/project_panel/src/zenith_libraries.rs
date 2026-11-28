@@ -10,7 +10,7 @@ use scratches_node::scratch_node_menu;
 use zenith_external_libraries::{
     RowDecoration, RowKind, create_external_libraries_root_entry, decorate_row, detect_libraries,
     is_enabled, is_library_worktree, is_section_expanded, is_under_library, may_be_library_path,
-    row_kind, section_worktree, set_section_expanded, take_libraries,
+    remove_library_path, row_kind, section_worktree, set_section_expanded, take_libraries,
 };
 
 impl ProjectPanel {
@@ -353,11 +353,16 @@ impl ProjectPanel {
         let Some(entry) = worktree.entry_for_id(entry_id) else {
             return menu;
         };
-        if !is_library_worktree(&worktree.abs_path(), cx)
+        let is_library_root = is_library_worktree(&worktree.abs_path(), cx);
+        if !is_library_root
             && !is_under_library(&detect_libraries(&worktree.snapshot()), &entry.path)
         {
             return menu;
         }
+        let is_removable_library = entry.path.is_empty() && is_library_root;
+        let abs_path = worktree.abs_path().to_path_buf();
+        let project_entity = self.project.clone();
+        let fs = project.fs().clone();
         let is_dir = entry.is_dir();
         let file_name = Path::new(entry_file_name(entry, worktree.root_name()));
         let is_markdown =
@@ -395,6 +400,15 @@ impl ProjectPanel {
                     "Copy Relative Path",
                     Box::new(zed_actions::workspace::CopyRelativePath),
                 )
+                .when(is_removable_library, |menu| {
+                    let fs = fs.clone();
+                    let abs_path = abs_path.clone();
+                    let project_entity = project_entity.clone();
+                    menu.separator()
+                        .entry("Remove External Library", None, move |_, cx| {
+                            remove_library_path(fs.clone(), abs_path.clone(), &project_entity, cx);
+                        })
+                })
         })
     }
 }

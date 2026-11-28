@@ -1,5 +1,4 @@
 name = "Env"
-grammar = "bash"
 path_suffixes = [".env"]
 line_comments = ["# "]
 autoclose_before = "}"

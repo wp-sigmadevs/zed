@@ -14,6 +14,7 @@ doctest = false
 
 [dependencies]
 collections.workspace = true
+fs.workspace = true
 fuzzy.workspace = true
 git.workspace = true
 gpui.workspace = true
