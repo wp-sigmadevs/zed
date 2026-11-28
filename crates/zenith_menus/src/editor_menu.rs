@@ -13,7 +13,7 @@ use editor::{Bias, DisplayPoint, Editor, SelectionEffects};
 use gpui::{Action, App, Context, Entity, FocusHandle, Subscription, Window};
 use project::DisableAiSettings;
 use settings::Settings as _;
-use ui::ContextMenu;
+use ui::{Color, ContextMenu, ContextMenuEntry, ContextMenuSubmenu, IconName, IconPosition};
 
 use crate::{FeatureToggles, tools};
 
@@ -370,28 +370,62 @@ fn with_context(menu: ContextMenu, focus: &Option<FocusHandle>) -> ContextMenu {
     }
 }
 
+fn item_icon(label: &str) -> Option<(IconName, Color)> {
+    match label {
+        "Show Context Actions" => Some((IconName::ZenithLightbulb, Color::Muted)),
+        "Cut" => Some((IconName::Scissors, Color::Muted)),
+        "Copy" => Some((IconName::Copy, Color::Muted)),
+        "Paste" | "Compare with Clipboard" => Some((IconName::ToolCopy, Color::Warning)),
+        "String Manipulation" => Some((IconName::Pencil, Color::Success)),
+        "Git" => Some((IconName::ZenithGitBranch, Color::Muted)),
+        _ => None,
+    }
+}
+
 fn fill(
     mut menu: ContextMenu,
     rows: Vec<Entry<Resolved>>,
     focus: &Option<FocusHandle>,
 ) -> ContextMenu {
     for row in rows {
-        menu = match row {
-            Entry::Separator => menu.separator(),
+        match row {
+            Entry::Separator => menu = menu.separator(),
             Entry::Item(label, (action, disabled)) => {
-                menu.action_disabled_when(disabled, label, action)
+                if let Some((icon, color)) = item_icon(label) {
+                    let focus = focus.clone();
+                    menu.push_item(
+                        ContextMenuEntry::new(label)
+                            .icon(icon)
+                            .icon_color(color)
+                            .icon_position(IconPosition::Start)
+                            .disabled(disabled)
+                            .action(action.boxed_clone())
+                            .handler(move |window, cx| {
+                                if let Some(focus) = &focus {
+                                    window.focus(focus, cx);
+                                }
+                                window.dispatch_action(action.boxed_clone(), cx);
+                            }),
+                    );
+                } else {
+                    menu = menu.action_disabled_when(disabled, label, action);
+                }
             }
             Entry::Menu(label, items) => {
                 let items = Rc::new(items);
                 let focus = focus.clone();
-                menu.submenu(label, move |mut sub, _, _| {
+                let mut submenu = ContextMenuSubmenu::new(label, move |mut sub, _, _| {
                     for (label, (action, disabled)) in items.iter() {
                         sub = sub.action_disabled_when(*disabled, *label, action.boxed_clone());
                     }
                     with_context(sub, &focus)
-                })
+                });
+                if let Some((icon, color)) = item_icon(label) {
+                    submenu = submenu.icon(icon).icon_color(color);
+                }
+                menu.push_item(submenu);
             }
-        };
+        }
     }
     menu
 }
