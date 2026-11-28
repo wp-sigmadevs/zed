@@ -1521,6 +1521,50 @@ impl ContextMenu {
         self
     }
 
+    fn zenith_default_icon(label: &str) -> Option<(IconName, Color)> {
+        match label {
+            "Show Context Actions" => Some((IconName::ZenithLightbulb, Color::Muted)),
+            "Cut" => Some((IconName::Scissors, Color::Muted)),
+            "Copy" | "Copy Path" | "Copy Relative Path" | "Copy / Paste Special" => {
+                Some((IconName::Copy, Color::Muted))
+            }
+            "Paste" | "Compare with Clipboard" => Some((IconName::ToolCopy, Color::Warning)),
+            "String Manipulation" | "Rename" | "Rename..." | "Rename…" => {
+                Some((IconName::Pencil, Color::Success))
+            }
+            "New File" | "New File..." | "New File…" => Some((IconName::File, Color::Muted)),
+            "New Folder" | "New Folder..." | "New Folder…" => {
+                Some((IconName::Folder, Color::Muted))
+            }
+            "Delete" | "Trash" | "Remove External Library" => Some((IconName::Trash, Color::Error)),
+            "Git" => Some((IconName::ZenithGitBranch, Color::Muted)),
+            "Split Right" | "Split Left" | "Split Up" | "Split Down" | "Split Pane" => {
+                Some((IconName::Split, Color::Muted))
+            }
+            "Close" | "Close Others" | "Close All" => Some((IconName::Close, Color::Muted)),
+            "New Terminal" => Some((IconName::Terminal, Color::Muted)),
+            _ => None,
+        }
+    }
+
+    fn has_leading_icon(&self) -> bool {
+        self.items.iter().any(|item| match item {
+            ContextMenuItem::Entry(entry) => {
+                entry.toggle.is_none()
+                    && (entry.icon_position == IconPosition::Start
+                        && (entry.icon.is_some()
+                            || entry.custom_icon_path.is_some()
+                            || entry.custom_icon_svg.is_some())
+                        || Self::zenith_default_icon(entry.label.as_ref()).is_some())
+            }
+            ContextMenuItem::Submenu(submenu) => {
+                submenu.icon.is_some()
+                    || Self::zenith_default_icon(submenu.label.as_ref()).is_some()
+            }
+            _ => false,
+        })
+    }
+
     fn render_menu_item(
         &self,
         ix: usize,
@@ -1772,40 +1816,55 @@ impl ContextMenu {
                     }))
                     .child(match trigger_render {
                         Some(trigger_render) => trigger_render(window, cx),
-                        None => h_flex()
-                            .w_full()
-                            .gap_2()
-                            .justify_between()
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .when_some(*icon, |this, icon_name| {
-                                        this.child(
-                                            Icon::new(icon_name).size(IconSize::Small).color(
-                                                if disabled {
-                                                    Color::Disabled
-                                                } else {
-                                                    icon_color.unwrap_or(Color::Muted)
-                                                },
-                                            ),
-                                        )
-                                    })
-                                    .child(Label::new(label.clone()).color(if disabled {
-                                        Color::Disabled
-                                    } else {
-                                        Color::Default
-                                    })),
-                            )
-                            .child(
-                                Icon::new(IconName::ChevronRight)
-                                    .size(IconSize::Small)
-                                    .color(if disabled {
-                                        Color::Disabled
-                                    } else {
-                                        Color::Muted
-                                    }),
-                            )
-                            .into_any_element(),
+                        None => {
+                            let reserve_icon_slot = self.has_leading_icon();
+                            let effective_icon = icon
+                                .map(|icon_name| (icon_name, icon_color.unwrap_or(Color::Muted)))
+                                .or_else(|| Self::zenith_default_icon(label.as_ref()));
+                            h_flex()
+                                .w_full()
+                                .gap_2()
+                                .justify_between()
+                                .child(
+                                    h_flex()
+                                        .gap_1p5()
+                                        .map(|this| {
+                                            if let Some((icon_name, default_color)) = effective_icon
+                                            {
+                                                this.child(
+                                                    Icon::new(icon_name)
+                                                        .size(IconSize::Small)
+                                                        .color(if disabled {
+                                                            Color::Disabled
+                                                        } else {
+                                                            default_color
+                                                        }),
+                                                )
+                                            } else if reserve_icon_slot {
+                                                this.child(
+                                                    div().w(IconSize::Small.rems()).flex_none(),
+                                                )
+                                            } else {
+                                                this
+                                            }
+                                        })
+                                        .child(Label::new(label.clone()).color(if disabled {
+                                            Color::Disabled
+                                        } else {
+                                            Color::Default
+                                        })),
+                                )
+                                .child(
+                                    Icon::new(IconName::ChevronRight)
+                                        .size(IconSize::Small)
+                                        .color(if disabled {
+                                            Color::Disabled
+                                        } else {
+                                            Color::Muted
+                                        }),
+                                )
+                                .into_any_element()
+                        }
                     }),
             )
             .when_some(submenu, |this, (submenu, trigger_bounds)| {
@@ -1979,17 +2038,39 @@ impl ContextMenu {
                     )
                 })
                 .into_any_element()
-        } else if let Some(icon_name) = icon {
+        } else if let Some((icon_name, effective_color)) =
+            icon.map(|icon_name| (icon_name, icon_color)).or_else(|| {
+                (toggle.is_none())
+                    .then(|| Self::zenith_default_icon(label.as_ref()))
+                    .flatten()
+                    .map(|(icon_name, default_color)| {
+                        (
+                            icon_name,
+                            if *disabled {
+                                Color::Disabled
+                            } else {
+                                default_color
+                            },
+                        )
+                    })
+            })
+        {
             h_flex()
                 .gap_1p5()
                 .when(
                     *icon_position == IconPosition::Start && toggle.is_none(),
-                    |flex| flex.child(Icon::new(*icon_name).size(*icon_size).color(icon_color)),
+                    |flex| flex.child(Icon::new(icon_name).size(*icon_size).color(effective_color)),
                 )
                 .child(Label::new(label.clone()).color(label_color).truncate())
                 .when(*icon_position == IconPosition::End, |flex| {
-                    flex.child(Icon::new(*icon_name).size(*icon_size).color(icon_color))
+                    flex.child(Icon::new(icon_name).size(*icon_size).color(effective_color))
                 })
+                .into_any_element()
+        } else if self.has_leading_icon() && toggle.is_none() {
+            h_flex()
+                .gap_1p5()
+                .child(div().w(IconSize::Small.rems()).flex_none())
+                .child(Label::new(label.clone()).color(label_color).truncate())
                 .into_any_element()
         } else {
             Label::new(label.clone())
@@ -2352,6 +2433,8 @@ impl Render for ContextMenu {
                 .font_family(ui_font_family.clone())
                 .line_height(line_height)
                 .elevation_2(cx)
+                .border_1()
+                .border_color(cx.theme().colors().border)
                 .w_full()
                 .p_2()
                 .overflow_hidden()
@@ -2380,6 +2463,8 @@ impl Render for ContextMenu {
                 .font_family(ui_font_family.clone())
                 .line_height(line_height)
                 .elevation_2(cx)
+                .border_1()
+                .border_color(cx.theme().colors().border)
                 .flex()
                 .flex_row()
                 .flex_shrink_0()

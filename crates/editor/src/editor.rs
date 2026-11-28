@@ -2134,6 +2134,15 @@ impl Editor {
                             },
                             cx,
                         );
+                        let missing_semantic_tokens =
+                            editor.visible_buffers(cx).iter().any(|buffer| {
+                                !editor
+                                    .semantic_token_state
+                                    .has_fetched_for_buffer(&buffer.read(cx).remote_id())
+                            });
+                        if missing_semantic_tokens {
+                            editor.refresh_semantic_tokens(None, false, cx);
+                        }
                     }
                     project::Event::RefreshSemanticTokens { .. } => {
                         editor.refresh_semantic_tokens(None, true, cx);

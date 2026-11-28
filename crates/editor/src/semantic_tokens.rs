@@ -35,6 +35,10 @@ pub(super) struct SemanticTokenState {
 }
 
 impl SemanticTokenState {
+    pub(super) fn has_fetched_for_buffer(&self, buffer_id: &BufferId) -> bool {
+        self.fetched_for_buffers.contains_key(buffer_id)
+    }
+
     pub(super) fn new(cx: &App, enabled: bool) -> Self {
         Self {
             rules: ProjectSettings::get_global(cx)
@@ -262,20 +266,25 @@ impl Editor {
                             }
                         };
 
-                        match editor
-                            .semantic_token_state
-                            .fetched_for_buffers
-                            .entry(buffer_id)
-                        {
-                            hash_map::Entry::Occupied(mut o) => {
-                                if query_version.changed_since(o.get()) {
-                                    o.insert(query_version);
-                                } else {
-                                    continue;
+                        let has_tokens = tokens
+                            .values()
+                            .any(|server_tokens| !server_tokens.is_empty());
+                        if has_tokens {
+                            match editor
+                                .semantic_token_state
+                                .fetched_for_buffers
+                                .entry(buffer_id)
+                            {
+                                hash_map::Entry::Occupied(mut o) => {
+                                    if query_version.changed_since(o.get()) {
+                                        o.insert(query_version);
+                                    } else {
+                                        continue;
+                                    }
                                 }
-                            }
-                            hash_map::Entry::Vacant(v) => {
-                                v.insert(query_version);
+                                hash_map::Entry::Vacant(v) => {
+                                    v.insert(query_version);
+                                }
                             }
                         }
 

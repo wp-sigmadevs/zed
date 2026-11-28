@@ -300,8 +300,8 @@ impl Render for ModalLayer {
             )
             .child(
                 v_flex()
-                    .h(px(0.0))
-                    .top_20()
+                    .size_full()
+                    .justify_center()
                     .items_center()
                     .track_focus(&active_modal.focus_handle)
                     .child(

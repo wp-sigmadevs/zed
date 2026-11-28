@@ -122,6 +122,7 @@ impl Render for OpenProjectDialog {
                              cx: &mut Context<Self>| {
             div().debug_selector(|| id.into()).child(
                 Button::new(id, label)
+                    .style(ButtonStyle::Outlined)
                     .tab_index(tab)
                     .tooltip(Tooltip::text(tooltip))
                     .on_click(
@@ -146,8 +147,10 @@ impl Render for OpenProjectDialog {
                 this.move_focus(false, window, cx)
             }))
             .elevation_3(cx)
+            .border_1()
+            .border_color(cx.theme().colors().border)
             .w(rems(32.))
-            .p_3()
+            .p_4()
             .gap_3()
             .child(Headline::new("Open Project").size(HeadlineSize::Small))
             .child(Label::new(self.body()))
@@ -175,12 +178,12 @@ impl Render for OpenProjectDialog {
             )
             .child(
                 h_flex()
-                    .gap_1()
+                    .gap_1p5()
                     .justify_end()
                     .child(
                         div().debug_selector(|| "zenith-open-this".into()).child(
                             Button::new("zenith-open-this", "This Window")
-                                .style(ButtonStyle::Filled)
+                                .style(ButtonStyle::Tinted(ui::TintColor::Accent))
                                 .track_focus(&self.default_focus)
                                 .tab_index(1isize)
                                 .tooltip(Tooltip::text(
@@ -210,6 +213,7 @@ impl Render for OpenProjectDialog {
                     .child(
                         div().debug_selector(|| "zenith-open-cancel".into()).child(
                             Button::new("zenith-open-cancel", "Cancel")
+                                .style(ButtonStyle::Outlined)
                                 .tab_index(4isize)
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
                         ),
