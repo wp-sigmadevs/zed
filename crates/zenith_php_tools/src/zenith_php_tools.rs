@@ -721,13 +721,40 @@ pub fn init(cx: &mut App) {
 }
 
 /// PHP candidates (the user's `zenith.php_tools.php_binary` first) and the `PATH` directories.
+/// System `PATH` entries plus common macOS PHP/Composer tool locations so a GUI-launched
+/// `.app` (whose `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`) still finds globally installed
+/// `phpcs`, `phpstan`, `pint`, and `composer`.
+pub fn tool_path_dirs(home: &Path, path_dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = path_dirs.to_vec();
+    dirs.extend([
+        home.join("Library/Application Support/Herd/bin"),
+        home.join(".config/herd-lite/bin"),
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+        home.join(".composer/vendor/bin"),
+        home.join(".config/composer/vendor/bin"),
+    ]);
+    let mut seen = Vec::new();
+    dirs.into_iter()
+        .filter(|dir| {
+            let new = !seen.contains(dir);
+            if new {
+                seen.push(dir.clone());
+            }
+            new
+        })
+        .collect()
+}
+
+/// The PHP candidates and tool `PATH` directories for this machine.
 pub fn environment() -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let path_dirs: Vec<PathBuf> = std::env::var_os("PATH")
+    let raw_path_dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|path| std::env::split_paths(&path).collect())
         .unwrap_or_default();
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default();
+    let path_dirs = tool_path_dirs(&home, &raw_path_dirs);
     let candidates = php_config::with_override(
         php_candidates(&home, &path_dirs),
         php_config::php_binary_override().as_deref(),
@@ -2107,10 +2134,7 @@ mod tests {
         assert!(settings != copy && copy != more && settings != more);
         // Past the last control it wraps, it does not leave the popover.
         cx.simulate_keystrokes("tab");
-        assert!(
-            focused(cx) == Some(settings),
-            "wraps to the first button"
-        );
+        assert!(focused(cx) == Some(settings), "wraps to the first button");
         cx.simulate_keystrokes("shift-tab");
         assert!(
             focused(cx).is_some(),
