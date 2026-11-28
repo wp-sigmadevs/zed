@@ -4651,9 +4651,6 @@ impl Render for Pane {
                             if !self.should_display_welcome_page {
                                 placeholder
                             } else if has_worktrees {
-                                mod zenith_search_actions {
-                                    gpui::actions!(zenith_search, [Toggle, GoToFile, RecentFiles]);
-                                }
                                 let shortcut_for = |action: &dyn Action, fallback: &'static str| {
                                     window
                                         .highest_precedence_binding_for_action(action)
@@ -4664,38 +4661,38 @@ impl Render for Pane {
                                     (
                                         "Search Everywhere",
                                         shortcut_for(
-                                            &zenith_search_actions::Toggle,
+                                            &zed_actions::zenith_search::Toggle,
                                             if cfg!(target_os = "macos") {
                                                 "Double ⇧"
                                             } else {
                                                 "Double Shift"
                                             },
                                         ),
-                                        Box::new(zenith_search_actions::Toggle),
+                                        Box::new(zed_actions::zenith_search::Toggle),
                                     ),
                                     (
                                         "Go to File",
                                         shortcut_for(
-                                            &zenith_search_actions::GoToFile,
+                                            &zed_actions::zenith_search::GoToFile,
                                             if cfg!(target_os = "macos") {
                                                 "⇧⌘O"
                                             } else {
                                                 "Ctrl+Shift+N"
                                             },
                                         ),
-                                        Box::new(zenith_search_actions::GoToFile),
+                                        Box::new(zed_actions::zenith_search::GoToFile),
                                     ),
                                     (
                                         "Recent Files",
                                         shortcut_for(
-                                            &zenith_search_actions::RecentFiles,
+                                            &zed_actions::zenith_search::RecentFiles,
                                             if cfg!(target_os = "macos") {
                                                 "⌘E"
                                             } else {
                                                 "Ctrl+E"
                                             },
                                         ),
-                                        Box::new(zenith_search_actions::RecentFiles),
+                                        Box::new(zed_actions::zenith_search::RecentFiles),
                                     ),
                                     (
                                         "Open Project",

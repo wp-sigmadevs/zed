@@ -1017,3 +1017,20 @@ pub mod zenith_local_history {
         ]
     );
 }
+
+pub mod zenith_search {
+    use gpui::actions;
+
+    actions!(
+        zenith_search,
+        [
+            /// Opens Search Everywhere.
+            Toggle,
+            /// Opens Search Everywhere on the Files tab (PhpStorm's Go to File).
+            GoToFile,
+            /// Opens Search Everywhere on the Files tab, which lists recent files
+            /// first (PhpStorm's Recent Files).
+            RecentFiles,
+        ]
+    );
+}

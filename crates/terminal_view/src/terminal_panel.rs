@@ -172,11 +172,14 @@ impl TerminalPanel {
                                 Some(menu)
                             }),
                     )
-                    .when(assistant_enabled, |this| {
-                        this.when_some(split_context.clone(), |this, focus_handle| {
-                            this.child(InlineAssistTabBarButton { focus_handle })
-                        })
-                    })
+                    .when(
+                        assistant_enabled && !cx.has_global::<workspace::dock::RailsActive>(),
+                        |this| {
+                            this.when_some(split_context.clone(), |this, focus_handle| {
+                                this.child(InlineAssistTabBarButton { focus_handle })
+                            })
+                        },
+                    )
                     .child(
                         PopoverMenu::new("terminal-pane-tab-bar-split")
                             .trigger_with_tooltip(

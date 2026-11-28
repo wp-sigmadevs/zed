@@ -52,22 +52,17 @@ use workspace::{
     notifications::{NotifyResultExt as _, NotifyTaskExt as _},
 };
 
+pub use zed_actions::zenith_search::{GoToFile, RecentFiles, Toggle};
+
 actions!(
     zenith_search,
     [
-        /// Opens Search Everywhere.
-        Toggle,
         /// Opens Search Everywhere on the Actions tab (PhpStorm's Find Action).
         FindAction,
         /// Opens Search Everywhere on the Classes tab (PhpStorm's Go to Class).
         GoToClass,
-        /// Opens Search Everywhere on the Files tab (PhpStorm's Go to File).
-        GoToFile,
         /// Opens Search Everywhere on the Symbols tab (PhpStorm's Go to Symbol).
         GoToSymbol,
-        /// Opens Search Everywhere on the Files tab, which lists recent files
-        /// first (PhpStorm's Recent Files).
-        RecentFiles,
         /// Opens the places recently visited, newest first (PhpStorm's Recent Locations).
         RecentLocations,
         /// PhpStorm's Switcher (⌃Tab): Recent Files with the previous file picked;
@@ -468,36 +463,40 @@ impl Render for SearchEverywhere {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let current_tab = self.picker.read(cx).delegate.tab;
         let border = cx.theme().colors().border_variant;
-        let header =
-            match current_tab {
-                Tab::Recent | Tab::Locations => {
-                    self.render_popup_header(current_tab, cx).into_any_element()
-                }
-                _ => h_flex()
-                    .p_1()
-                    .gap_1()
-                    .border_b_1()
-                    .border_color(border)
-                    .children(Tab::ORDER.into_iter().map(|tab| {
-                        Button::new(tab.label(), tab.label())
-                            .label_size(LabelSize::Small)
-                            .toggle_state(tab == current_tab)
-                            .selected_style(ButtonStyle::Tinted(TintColor::Accent))
-                            .disabled(!tab.is_ready())
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.switch_tab(tab, window, cx)
-                            }))
-                    }))
-                    .child(div().flex_1())
-                    .when(current_tab == Tab::All, |this| {
-                        this.child(
-                            div()
-                                .debug_selector(|| "zenith-search-filter".into())
-                                .child(self.render_filter_menu(cx)),
-                        )
-                    })
-                    .into_any_element(),
-            };
+        let header = match current_tab {
+            Tab::Recent | Tab::Locations => {
+                self.render_popup_header(current_tab, cx).into_any_element()
+            }
+            _ => h_flex()
+                .p_1()
+                .gap_1()
+                .border_b_1()
+                .border_color(border)
+                .children(
+                    Tab::ORDER
+                        .into_iter()
+                        .filter(|tab| tab.is_ready())
+                        .map(|tab| {
+                            Button::new(tab.label(), tab.label())
+                                .label_size(LabelSize::Small)
+                                .toggle_state(tab == current_tab)
+                                .selected_style(ButtonStyle::Tinted(TintColor::Accent))
+                                .disabled(!tab.is_ready())
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.switch_tab(tab, window, cx)
+                                }))
+                        }),
+                )
+                .child(div().flex_1())
+                .when(current_tab == Tab::All, |this| {
+                    this.child(
+                        div()
+                            .debug_selector(|| "zenith-search-filter".into())
+                            .child(self.render_filter_menu(cx)),
+                    )
+                })
+                .into_any_element(),
+        };
         let kind = if current_tab == Tab::Recent {
             PopupKind::Recent
         } else {
@@ -1647,7 +1646,8 @@ impl PickerDelegate for SearchDelegate {
             h_flex()
                 .debug_selector(|| "zenith-popup-footer".into())
                 .h_8()
-                .px_3()
+                .pl_3()
+                .pr_6()
                 .gap_3()
                 .justify_between()
                 .bg(gpui::rgb(POPUP_FOOTER))
@@ -1660,10 +1660,21 @@ impl PickerDelegate for SearchDelegate {
                         .truncate(),
                 )
                 .when(split_hint, |this| {
+                    let key = if cfg!(target_os = "macos") {
+                        "⇧↵"
+                    } else {
+                        "Shift+Enter"
+                    };
                     this.child(
-                        Label::new("Open In Right Split")
-                            .size(LabelSize::Small)
-                            .color(Color::Accent),
+                        h_flex()
+                            .gap_1()
+                            .flex_none()
+                            .child(
+                                Label::new("Open In Right Split")
+                                    .size(LabelSize::Small)
+                                    .color(Color::Muted),
+                            )
+                            .child(Label::new(key).size(LabelSize::Small).color(Color::Muted)),
                     )
                 })
                 .into_any_element(),
