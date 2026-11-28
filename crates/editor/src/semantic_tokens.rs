@@ -1,4 +1,8 @@
-use std::{collections::hash_map, sync::Arc, time::Duration};
+use std::{
+    collections::hash_map,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use collections::{HashMap, HashSet};
 use futures::future::join_all;
@@ -25,6 +29,10 @@ use crate::{
     Editor,
     actions::ToggleSemanticHighlights,
     display_map::{HighlightStyleInterner, SemanticTokenHighlight},
+    semantic_tokens_cache::{
+        CachedBufferSemanticTokens, CachedHighlightStyle, CachedSemanticToken, fnv1a_64,
+        load_cached_tokens, save_cached_tokens,
+    },
 };
 
 pub(super) struct SemanticTokenState {
@@ -32,6 +40,8 @@ pub(super) struct SemanticTokenState {
     enabled: bool,
     update_task: Task<()>,
     fetched_for_buffers: HashMap<BufferId, clock::Global>,
+    skeleton_until: Option<Instant>,
+    skeleton_timer_task: Task<()>,
 }
 
 impl SemanticTokenState {
@@ -48,6 +58,8 @@ impl SemanticTokenState {
             enabled,
             update_task: Task::ready(()),
             fetched_for_buffers: HashMap::default(),
+            skeleton_until: None,
+            skeleton_timer_task: Task::ready(()),
         }
     }
 
@@ -92,6 +104,19 @@ impl Editor {
         });
 
         supports
+    }
+
+    pub(super) fn should_show_semantic_skeleton(&self, cx: &App) -> bool {
+        self.mode().is_full()
+            && self
+                .semantic_token_state
+                .skeleton_until
+                .is_some_and(|until| Instant::now() < until)
+            && self
+                .display_map
+                .read(cx)
+                .semantic_token_highlights
+                .is_empty()
     }
 
     pub fn semantic_highlights_enabled(&self) -> bool {
@@ -200,10 +225,99 @@ impl Editor {
             });
         }
 
+        let theme_name = cx.theme().name.to_string();
+        let multi_buffer_snapshot = self.buffer().read(cx).snapshot(cx);
+        let mut hydrated_any_from_cache = false;
+        for (&bid, buffer) in &buffers_to_query {
+            if self
+                .display_map
+                .read(cx)
+                .semantic_token_highlights
+                .contains_key(&bid)
+            {
+                continue;
+            }
+            let Some(abs_path) = buffer
+                .read(cx)
+                .file()
+                .and_then(|f| f.as_local().map(|local| local.abs_path(cx)))
+            else {
+                continue;
+            };
+            let buffer_snapshot = buffer.read(cx).snapshot();
+            let content_hash = fnv1a_64(buffer_snapshot.as_rope().chunks().map(|s| s.as_bytes()));
+            let Some(cached) = load_cached_tokens(&abs_path, content_hash, &theme_name) else {
+                continue;
+            };
+            let mut interner = HighlightStyleInterner::default();
+            let style_ids: Vec<_> = cached
+                .styles
+                .iter()
+                .map(|s| interner.intern(HighlightStyle::from(s)))
+                .collect();
+            let mb_len = multi_buffer_snapshot.len().0;
+            if mb_len != buffer_snapshot.len() {
+                continue;
+            }
+            let highlights: Vec<SemanticTokenHighlight> = cached
+                .tokens
+                .iter()
+                .filter(|t| (t.end as usize) <= mb_len && (t.style_idx as usize) < style_ids.len())
+                .map(|token| SemanticTokenHighlight {
+                    range: multi_buffer_snapshot
+                        .anchor_before(multi_buffer::MultiBufferOffset(token.start as usize))
+                        ..multi_buffer_snapshot
+                            .anchor_after(multi_buffer::MultiBufferOffset(token.end as usize)),
+                    style: style_ids[token.style_idx as usize],
+                    token_type: TokenType(0),
+                    token_modifiers: 0,
+                    server_id: LanguageServerId(0),
+                    precedence: token.precedence,
+                })
+                .collect();
+            if !highlights.is_empty() {
+                self.display_map.update(cx, |display_map, _| {
+                    Arc::make_mut(&mut display_map.semantic_token_highlights)
+                        .insert(bid, (Arc::from(highlights), Arc::new(interner)));
+                });
+                hydrated_any_from_cache = true;
+            }
+        }
+        if hydrated_any_from_cache {
+            self.semantic_token_state.skeleton_until = None;
+            self.semantic_token_state.skeleton_timer_task = Task::ready(());
+            cx.notify();
+        } else if cfg!(not(test))
+            && self.mode().is_full()
+            && self.semantic_token_state.fetched_for_buffers.is_empty()
+            && !buffers_to_query.is_empty()
+            && self
+                .display_map
+                .read(cx)
+                .semantic_token_highlights
+                .is_empty()
+            && self.semantic_token_state.skeleton_until.is_none()
+        {
+            self.semantic_token_state.skeleton_until =
+                Some(Instant::now() + Duration::from_millis(1200));
+            self.semantic_token_state.skeleton_timer_task = cx.spawn(async move |editor, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(1200))
+                    .await;
+                let _ = editor.update(cx, |editor, cx| {
+                    editor.semantic_token_state.skeleton_until = None;
+                    cx.notify();
+                });
+            });
+        }
+
+        let is_initial_fetch = self.semantic_token_state.fetched_for_buffers.is_empty();
         self.semantic_token_state.update_task = cx.spawn(async move |editor, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(50))
-                .await;
+            if !is_initial_fetch {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+            }
             let Some(all_semantic_tokens_task) = editor
                 .update(cx, |editor, cx| {
                     buffers_to_query
@@ -242,9 +356,14 @@ impl Editor {
                     });
 
                     if all_semantic_tokens.is_empty() {
+                        editor.semantic_token_state.skeleton_until = None;
+                        editor.semantic_token_state.skeleton_timer_task = Task::ready(());
                         return;
                     }
+                    editor.semantic_token_state.skeleton_until = None;
+                    editor.semantic_token_state.skeleton_timer_task = Task::ready(());
                     let multi_buffer_snapshot = editor.buffer().read(cx).snapshot(cx);
+                    let theme_name = cx.theme().name.to_string();
 
                     for (buffer_id, query_version, tokens) in all_semantic_tokens {
                         let tokens = match tokens {
@@ -336,6 +455,76 @@ impl Editor {
                                         .cmp(&b.range.start, &multi_buffer_snapshot)
                                         .then_with(|| a.precedence.cmp(&b.precedence))
                                 });
+                                if cfg!(not(test)) && !token_highlights.is_empty() {
+                                    if let Some(buf) = editor.buffer().read(cx).buffer(buffer_id) {
+                                        let buf_snapshot = buf.read(cx).snapshot();
+                                        if multi_buffer_snapshot.len().0 == buf_snapshot.len() {
+                                            if let Some(abs_path) = buf
+                                                .read(cx)
+                                                .file()
+                                                .and_then(|f| f.as_local().map(|local| local.abs_path(cx)))
+                                            {
+                                                let content_hash = fnv1a_64(
+                                                    buf_snapshot
+                                                        .as_rope()
+                                                        .chunks()
+                                                        .map(|s| s.as_bytes()),
+                                                );
+                                                let mut styles_map: HashMap<HighlightStyle, u32> =
+                                                    HashMap::default();
+                                                let mut styles_vec = Vec::new();
+                                                let mut cached_tokens =
+                                                    Vec::with_capacity(token_highlights.len());
+                                                for th in &token_highlights {
+                                                    use multi_buffer::ToOffset as _;
+                                                    let start_off = th
+                                                        .range
+                                                        .start
+                                                        .to_offset(&multi_buffer_snapshot)
+                                                        .0
+                                                        as u32;
+                                                    let end_off = th
+                                                        .range
+                                                        .end
+                                                        .to_offset(&multi_buffer_snapshot)
+                                                        .0
+                                                        as u32;
+                                                    let style = interner[th.style];
+                                                    let style_idx = match styles_map.get(&style) {
+                                                        Some(&idx) => idx,
+                                                        None => {
+                                                            let idx = styles_vec.len() as u32;
+                                                            styles_map.insert(style, idx);
+                                                            styles_vec.push(
+                                                                CachedHighlightStyle::from(style),
+                                                            );
+                                                            idx
+                                                        }
+                                                    };
+                                                    cached_tokens.push(CachedSemanticToken {
+                                                        start: start_off,
+                                                        end: end_off,
+                                                        style_idx,
+                                                        precedence: th.precedence,
+                                                    });
+                                                }
+                                                if !cached_tokens.is_empty() {
+                                                    let payload = CachedBufferSemanticTokens {
+                                                        content_hash,
+                                                        theme_name: theme_name.clone(),
+                                                        styles: styles_vec,
+                                                        tokens: cached_tokens,
+                                                    };
+                                                    cx.background_executor()
+                                                        .spawn(async move {
+                                                            save_cached_tokens(&abs_path, &payload);
+                                                        })
+                                                        .detach();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 Arc::make_mut(&mut display_map.semantic_token_highlights).insert(
                                     buffer_id,
                                     (Arc::from(token_highlights), Arc::new(interner)),

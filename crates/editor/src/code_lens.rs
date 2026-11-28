@@ -231,6 +231,10 @@ impl Editor {
         if buffers_to_query.is_empty() {
             return;
         }
+        let is_initial_fetch = self
+            .code_lens
+            .as_ref()
+            .is_some_and(|state| state.blocks.is_empty());
         self.spawn_lsp_data_tasks(
             LspDataKind::CodeLens,
             for_buffer,
@@ -240,9 +244,15 @@ impl Editor {
                 let buffer_id = buffer.read(cx).remote_id();
                 let project = project.downgrade();
                 cx.spawn(async move |editor, cx| {
-                    cx.background_executor()
-                        .timer(LSP_REQUEST_DEBOUNCE_TIMEOUT)
-                        .await;
+                    if cfg!(not(test)) && !is_initial_fetch {
+                        cx.background_executor()
+                            .timer(LSP_REQUEST_DEBOUNCE_TIMEOUT)
+                            .await;
+                    } else if cfg!(test) {
+                        cx.background_executor()
+                            .timer(LSP_REQUEST_DEBOUNCE_TIMEOUT)
+                            .await;
+                    }
 
                     let Some(task) = project
                         .update(cx, |project, cx| {

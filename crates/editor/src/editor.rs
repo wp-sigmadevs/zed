@@ -46,6 +46,7 @@ mod rust_analyzer_ext;
 pub mod scroll;
 mod selections_collection;
 pub mod semantic_tokens;
+mod semantic_tokens_cache;
 mod split;
 pub mod split_editor_view;
 

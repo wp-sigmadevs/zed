@@ -5891,6 +5891,68 @@ impl EditorElement {
         point_diagnostics
     }
 
+    fn paint_semantic_skeleton(
+        &self,
+        layout: &mut EditorLayout,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let line_height = layout.position_map.line_height;
+        let text_bounds = layout.position_map.text_hitbox.bounds;
+        let gutter_bounds = layout.gutter_hitbox.bounds;
+        let pill_color = cx.theme().colors().element_background.opacity(0.65);
+        let pill_height = (line_height * 0.5).clamp(px(8.), px(12.));
+        let y_offset = (line_height - pill_height) * 0.5;
+        let row_count = ((text_bounds.size.height / line_height).ceil() as usize).min(80);
+        // Repeating WebStorm-style indentation and segmented token widths.
+        let pattern: &[(f32, &[f32])] = &[
+            (0.0, &[76.0, 140.0, 44.0]),
+            (0.0, &[]),
+            (0.0, &[180.0, 96.0]),
+            (0.0, &[]),
+            (24.0, &[52.0, 118.0]),
+            (48.0, &[164.0]),
+            (48.0, &[120.0, 48.0]),
+            (48.0, &[88.0]),
+            (24.0, &[42.0, 74.0]),
+            (0.0, &[]),
+            (24.0, &[66.0, 94.0]),
+            (48.0, &[142.0, 56.0]),
+            (48.0, &[96.0]),
+            (24.0, &[32.0]),
+        ];
+
+        for row in 0..row_count {
+            let y = text_bounds.origin.y + line_height * row as f32 + y_offset;
+            if gutter_bounds.size.width > px(24.) {
+                let gutter_x = gutter_bounds.origin.x + px(14.);
+                window.paint_quad(gpui::fill(
+                    gpui::Bounds::new(
+                        gpui::point(gutter_x, y),
+                        gpui::size(px(14.), pill_height),
+                    ),
+                    pill_color,
+                )
+                .corner_radii(px(3.)));
+            }
+            let (indent, widths) = pattern[row % pattern.len()];
+            let mut x = text_bounds.origin.x + px(12. + indent);
+            for &width in widths {
+                if x + px(width) > text_bounds.right() - px(16.) {
+                    break;
+                }
+                window.paint_quad(
+                    gpui::fill(
+                        gpui::Bounds::new(gpui::point(x, y), gpui::size(px(width), pill_height)),
+                        pill_color,
+                    )
+                    .corner_radii(px(4.)),
+                );
+                x += px(width + 8.0);
+            }
+        }
+    }
+
     fn paint_text(&mut self, layout: &mut EditorLayout, window: &mut Window, cx: &mut App) {
         window.with_content_mask(
             Some(ContentMask {
@@ -10137,6 +10199,11 @@ impl Element for EditorElement {
                         });
 
                     window.with_content_mask(below_sticky_headers_mask, |window| {
+                        if self.editor.read(cx).should_show_semantic_skeleton(cx) {
+                            self.paint_semantic_skeleton(layout, window, cx);
+                            return;
+                        }
+
                         self.paint_background(layout, window, cx);
 
                         self.paint_indent_guides(layout, window, cx);
