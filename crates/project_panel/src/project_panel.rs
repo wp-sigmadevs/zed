@@ -8579,13 +8579,13 @@ const ZENITH_TEST_TINT: Hsla = Hsla {
     h: 0.33,
     s: 0.35,
     l: 0.5,
-    a: 0.14,
+    a: 0.06,
 };
 const ZENITH_IGNORED_TINT: Hsla = Hsla {
     h: 0.08,
     s: 0.45,
     l: 0.5,
-    a: 0.14,
+    a: 0.06,
 };
 
 fn zenith_row_tint(path: &str, is_ignored: bool) -> Option<Hsla> {

@@ -2176,6 +2176,8 @@ impl DeploymentDialog {
                                 SharedString::from(format!("zenith-deploy-type-{label}")),
                                 label,
                             )
+                            .style(ButtonStyle::Outlined)
+                            .selected_style(ButtonStyle::Tinted(ui::TintColor::Accent))
                             .tab_index(0isize)
                             .toggle_state(server.server_type == server_type)
                             .on_click(on_click)
@@ -2277,6 +2279,7 @@ impl DeploymentDialog {
                         |this, window, cx| this.browse_remote(window, cx),
                         |on_click| {
                             Button::new("zenith-deploy-remote-browse", "Browse…")
+                                .style(ButtonStyle::Outlined)
                                 .tab_index(0isize)
                                 .tooltip(Tooltip::text("Choose the folder on the server"))
                                 .aria_label("Browse the server for the root path")
@@ -2289,6 +2292,7 @@ impl DeploymentDialog {
                         |this, window, cx| this.autodetect_root(window, cx),
                         |on_click| {
                             Button::new("zenith-deploy-remote-autodetect", "Autodetect")
+                                .style(ButtonStyle::Outlined)
                                 .tab_index(0isize)
                                 .tooltip(Tooltip::text("Use the server's start folder"))
                                 .aria_label("Autodetect the root path from the server's start folder")
@@ -2513,6 +2517,7 @@ impl DeploymentDialog {
                         |this, _, cx| this.test_connection(cx),
                         |on_click| {
                             Button::new("zenith-deploy-test", "Test Connection")
+                                .style(ButtonStyle::Outlined)
                                 .tab_index(0isize)
                                 .disabled(self.selected.is_none())
                                 .on_click(on_click)
@@ -2521,11 +2526,12 @@ impl DeploymentDialog {
                     ))
                     .child(
                         h_flex()
-                            .gap_1()
+                            .gap_1p5()
                             .child(Self::pressed(
                                 |this, window, cx| this.cancel(&menu::Cancel, window, cx),
                                 |on_click| {
                                     Button::new("zenith-deploy-cancel", "Cancel")
+                                        .style(ButtonStyle::Outlined)
                                         .tab_index(0isize)
                                         .on_click(on_click)
                                 },
@@ -2534,7 +2540,7 @@ impl DeploymentDialog {
                             // Enter on OK is the dialog's own confirm: it saves.
                             .child(
                                 Button::new("zenith-deploy-ok", "OK")
-                                    .style(ButtonStyle::Filled)
+                                    .style(ButtonStyle::Tinted(ui::TintColor::Accent))
                                     .tab_index(0isize)
                                     .disabled(!can_save)
                                     .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
