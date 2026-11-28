@@ -657,6 +657,68 @@ pub fn insert_zed_terminal_env(
     env.insert("TERM_PROGRAM_VERSION".to_string(), version.to_string());
 }
 
+#[cfg(target_os = "macos")]
+fn install_zenith_zdotdir() -> Option<PathBuf> {
+    let dir = std::env::temp_dir().join("zenith-zdotdir");
+    std::fs::create_dir_all(&dir).ok()?;
+    let files: [(&str, &str); 4] = [
+        (
+            ".zshenv",
+            "[ -f \"$HOME/.zshenv\" ] && . \"$HOME/.zshenv\"\n",
+        ),
+        (
+            ".zprofile",
+            "[ -f \"$HOME/.zprofile\" ] && . \"$HOME/.zprofile\"\n",
+        ),
+        (
+            ".zlogin",
+            "[ -f \"$HOME/.zlogin\" ] && . \"$HOME/.zlogin\"\n",
+        ),
+        (
+            ".zshrc",
+            r#"ZDOTDIR="$HOME"
+[ -f "$HOME/.zshrc" ] && . "$HOME/.zshrc"
+if [ ! -d "$HOME/.oh-my-zsh" ]; then
+  setopt PROMPT_SUBST AUTO_CD HIST_IGNORE_DUPS SHARE_HISTORY
+  HISTFILE="${HISTFILE:-$HOME/.zsh_history}"
+  HISTSIZE=10000
+  SAVEHIST=10000
+  autoload -Uz compinit && compinit -C -d "${TMPDIR:-/tmp}/.zcompdump-${USER:-zenith}" 2>/dev/null
+  zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+  zstyle ':completion:*' menu select
+  bindkey '^[[A' history-search-backward 2>/dev/null
+  bindkey '^[[B' history-search-forward 2>/dev/null
+  alias ll='ls -lah'
+  alias la='ls -lAh'
+  alias gs='git status'
+  _zenith_precmd() {
+    local branch dirty=""
+    branch=$(command git symbolic-ref --short HEAD 2>/dev/null || command git rev-parse --short HEAD 2>/dev/null)
+    if [ -n "$branch" ]; then
+      if [ -n "$(command git status --porcelain --ignore-submodules=dirty 2>/dev/null | head -n1)" ]; then
+        dirty=" %F{yellow}✗%f"
+      fi
+      _zenith_git_prompt="%F{blue}git:(%F{red}${branch}%F{blue})%f${dirty} "
+    else
+      _zenith_git_prompt=""
+    fi
+  }
+  autoload -Uz add-zsh-hook
+  add-zsh-hook precmd _zenith_precmd
+  PROMPT="%(?:%F{green}➜:%F{red}➜)  %F{cyan}%c%f \${_zenith_git_prompt}"
+fi
+"#,
+        ),
+    ];
+    for (name, content) in files {
+        let path = dir.join(name);
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(content) {
+            std::fs::write(&path, content).ok()?;
+        }
+    }
+    Some(dir)
+}
+
 ///Upward flowing events, for changing the title and such
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -1140,6 +1202,21 @@ impl TerminalBuilder {
             }
 
             insert_zed_terminal_env(&mut env, &version);
+
+            #[cfg(target_os = "macos")]
+            if task.is_none()
+                && !is_remote_terminal
+                && !no_pty
+                && !env.contains_key("ZDOTDIR")
+                && std::env::var_os("ZDOTDIR").is_none()
+            {
+                if let Some(zdotdir) = install_zenith_zdotdir() {
+                    env.insert(
+                        "ZDOTDIR".to_string(),
+                        zdotdir.to_string_lossy().into_owned(),
+                    );
+                }
+            }
 
             #[derive(Default)]
             struct ShellParams {

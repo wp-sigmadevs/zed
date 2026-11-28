@@ -54,23 +54,30 @@ fn trailing(position: Anchor, editor: &WeakEntity<Editor>, cx: &mut App) -> Opti
     let author = entry.author.filter(|author| !author.is_empty())?;
 
     let settings = ThemeSettings::get_global(cx);
-    let size = settings.ui_font_size(cx) * 0.9;
+    let size = settings.ui_font_size(cx) * 0.85;
     let font = settings.ui_font.clone();
     let colors = cx.theme().colors();
-    let color = colors
+    let mut color = colors
         .editor_code_lens_foreground
         .unwrap_or(colors.text_muted);
+    color.fade_out(0.2);
+    let author_icon_color = gpui::Hsla {
+        h: 0.88,
+        s: 0.55,
+        l: 0.68,
+        a: 1.0,
+    };
     Some(
         h_flex()
-            .ml(size)
-            .gap(size * 0.3)
+            .ml(size * 0.9)
+            .gap(size * 0.25)
             .font(font)
             .text_size(size)
             .text_color(color)
             .child(
                 Icon::new(IconName::UserGroup)
                     .size(IconSize::XSmall)
-                    .color(Color::Custom(color)),
+                    .color(Color::Custom(author_icon_color)),
             )
             .child(author)
             .into_any_element(),

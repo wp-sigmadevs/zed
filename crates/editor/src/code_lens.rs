@@ -659,11 +659,12 @@ fn build_code_lens_renderer(line: CodeLensLine, editor: WeakEntity<Editor>) -> R
         let mut children = Vec::with_capacity((2 * resolved_items.len()).saturating_sub(1));
         let text_style = &zenith_code_lens_text_style(&cx.editor_style.text, cx.app); // Zenith
         let font = text_style.font();
-        let font_size = text_style.font_size.to_pixels(cx.window.rem_size()) * 0.9;
+        let font_size = text_style.font_size.to_pixels(cx.window.rem_size()) * 0.85;
         let colors = cx.app.theme().colors();
-        let code_lens_color = colors
+        let mut code_lens_color = colors
             .editor_code_lens_foreground
             .unwrap_or(colors.text_muted);
+        code_lens_color.fade_out(0.2);
 
         for (i, (title, action)) in resolved_items.into_iter().enumerate() {
             if i > 0 {

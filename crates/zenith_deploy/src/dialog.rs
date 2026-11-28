@@ -1935,7 +1935,7 @@ impl DeploymentDialog {
                 let selected = self.tab == tab;
                 // The selected tab has a bar under it as well as a background, so the choice
                 // does not rest on colour alone.
-                v_flex()
+                h_flex()
                     .id(tab.id())
                     .debug_selector(|| tab.id().to_string())
                     .role(Role::Tab)
@@ -1944,11 +1944,15 @@ impl DeploymentDialog {
                     .aria_position_in_set(index + 1)
                     .aria_size_of_set(DialogTab::ALL.len())
                     .tab_index(0isize)
-                    .px_2()
-                    .pt_0p5()
-                    .rounded_sm()
+                    .px_2p5()
+                    .py_1()
+                    .rounded_md()
                     .border_1()
-                    .border_color(colors.border_transparent)
+                    .border_color(if selected {
+                        colors.border
+                    } else {
+                        colors.border_transparent
+                    })
                     .cursor_pointer()
                     .when(selected, |this| this.bg(colors.element_selected))
                     .hover(|style| style.bg(colors.element_hover))
@@ -1958,18 +1962,6 @@ impl DeploymentDialog {
                     } else {
                         Color::Muted
                     }))
-                    .child(
-                        div()
-                            .h(px(2.))
-                            .w_full()
-                            .mt_0p5()
-                            .rounded_sm()
-                            .bg(if selected {
-                                colors.text_accent
-                            } else {
-                                colors.border_transparent
-                            }),
-                    )
                     // Enter selects the tab (the base keymap's Enter would save the dialog).
                     .on_action(
                         cx.listener(move |this, _: &menu::Confirm, _, cx| this.set_tab(tab, cx)),
@@ -2196,17 +2188,63 @@ impl DeploymentDialog {
             .flex_1()
             .min_w_0()
             .gap_1p5()
-            .child(Self::row("Name", Role::TextInput, None, &self.fields.name, window, cx))
-            .child(types)
-            .child(Self::row("Host", Role::TextInput, None, &self.fields.host, window, cx))
-            .child(Self::row(
-                "Port",
-                Role::TextInput,
-                self.port_invalid.then_some(PORT_INVALID),
-                &self.fields.port,
-                window,
+            .child(Self::checkbox(
+                "zenith-deploy-project-only",
+                "Visible only for this project",
+                project_only,
+                !has_project && !project_only,
+                None,
+                |this, _, cx| {
+                    let project = this.project.clone();
+                    this.update_selected(cx, |server| {
+                        server.project = match server.project {
+                            Some(_) => None,
+                            None => project,
+                        }
+                    })
+                },
                 cx,
             ))
+            .child(Self::row("Name", Role::TextInput, None, &self.fields.name, window, cx))
+            .child(types)
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Self::row(
+                                "Host",
+                                Role::TextInput,
+                                None,
+                                &self.fields.host,
+                                window,
+                                cx,
+                            )),
+                    )
+                    .child(
+                        h_flex()
+                            .debug_selector(|| "zenith-deploy-row-Port".to_string())
+                            .gap_1p5()
+                            .items_center()
+                            .child(Label::new("Port").color(Color::Muted))
+                            .child(
+                                div().w(rems(4.5)).child(
+                                    Self::labeled_field(
+                                        SharedString::from("zenith-deploy-field-Port"),
+                                        "Port",
+                                        Role::TextInput,
+                                        &self.fields.port,
+                                        window,
+                                        cx,
+                                    )
+                                    .debug_selector(|| "zenith-deploy-field-Port".to_string()),
+                                ),
+                            ),
+                    ),
+            )
             .when(self.port_invalid, |form| {
                 form.child(
                     div()
@@ -2304,23 +2342,6 @@ impl DeploymentDialog {
             )
             .children(self.render_remote_browser(cx))
             .child(Self::row("Web URL", Role::TextInput, None, &self.fields.web_url, window, cx))
-            .child(Self::checkbox(
-                "zenith-deploy-project-only",
-                "Visible only for this project",
-                project_only,
-                !has_project && !project_only,
-                None,
-                |this, _, cx| {
-                    let project = this.project.clone();
-                    this.update_selected(cx, |server| {
-                        server.project = match server.project {
-                            Some(_) => None,
-                            None => project,
-                        }
-                    })
-                },
-                cx,
-            ))
             .child(
                 h_flex()
                     .gap_1()
@@ -2603,9 +2624,11 @@ impl Render for DeploymentDialog {
                 this.move_focus(false, window, cx)
             }))
             .elevation_3(cx)
+            .border_1()
+            .border_color(cx.theme().colors().border)
             .w(width)
-            .p_3()
-            .gap_2()
+            .p_4()
+            .gap_3()
             .child(Label::new("Deployment").weight(gpui::FontWeight::BOLD))
             .child(
                 h_flex()
