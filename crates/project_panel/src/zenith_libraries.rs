@@ -145,7 +145,7 @@ impl ProjectPanel {
         let mut roots = project
             .visible_worktrees(cx)
             .filter(|worktree| !is_library_worktree(&worktree.read(cx).abs_path(), cx));
-        roots.next().is_some_and(|worktree| {
+        roots.any(|worktree| {
             worktree
                 .read(cx)
                 .child_entries(RelPath::empty())
@@ -727,9 +727,9 @@ mod tests {
             .await;
         init_test(cx);
         set_library_paths(cx, &["/libs/pkg"]);
-        // The PHP settings write to the first folder, so the gate asks about the same one.
+        // Any non-library PHP folder in the workspace enables Configure PHP Include Paths.
         for (roots, expected) in [
-            (&["/web", "/site"][..], false),
+            (&["/web", "/site"][..], true),
             (&["/site", "/web"][..], true),
             (&["/web", "/libs/pkg"][..], false),
             (&["/libs/pkg", "/site"][..], true),
