@@ -392,21 +392,24 @@ impl LspStore {
             }
 
             cx.background_spawn(async move {
-                Some(
-                    join_all(token_tasks)
-                        .await
-                        .into_iter()
-                        .flat_map(|(server_id, response)| {
-                            match response {
-                                Ok(tokens) => Some((server_id, tokens)),
-                                Err(e) => {
-                                    log::error!("Failed to query remote semantic tokens for server {server_id:?}: {e:#}");
-                                    None
-                                }
-                            }
-                        })
-                        .collect()
-                )
+                let mut any_ok = false;
+                let tokens: HashMap<_, _> = join_all(token_tasks)
+                    .await
+                    .into_iter()
+                    .filter_map(|(server_id, response)| match response {
+                        Ok(tokens) => {
+                            any_ok = true;
+                            Some((server_id, tokens))
+                        }
+                        Err(e) => {
+                            log::error!(
+                                "Failed to query remote semantic tokens for server {server_id:?}: {e:#}"
+                            );
+                            None
+                        }
+                    })
+                    .collect();
+                any_ok.then_some(tokens)
             })
         }
     }
